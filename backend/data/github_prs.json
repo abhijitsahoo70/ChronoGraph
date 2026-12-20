@@ -1,0 +1,52 @@
+[
+  {
+    "id": "PR-104",
+    "title": "infra: terraform staging blueprint for GCP GKE Autopilot",
+    "author": "Rohan Mehta",
+    "timestamp": "2023-03-19T12:00:00Z",
+    "status": "merged",
+    "repo": "infotact/platform-infra",
+    "summary": "Provisions GKE Autopilot cluster, VPC peering, and Cloud NAT in us-central1 to benchmark AWS EKS parity.",
+    "related_technologies": ["AWS EKS", "GCP GKE", "Terraform"]
+  },
+  {
+    "id": "PR-118",
+    "title": "security: configure GCP Cloud KMS and Workload Identity Federation",
+    "author": "Neha Kulkarni",
+    "timestamp": "2023-05-09T15:30:00Z",
+    "status": "merged",
+    "repo": "infotact/platform-infra",
+    "summary": "Addresses SOC2 audit concerns around GCP IAM boundaries and key rotation parity before production cutover.",
+    "related_technologies": ["GCP Cloud KMS", "Workload Identity", "SOC2"]
+  },
+  {
+    "id": "PR-127",
+    "title": "db: migrate analytics warehouse sync to BigQuery & Cloud SQL",
+    "author": "Ananya Rao",
+    "timestamp": "2023-05-24T19:15:00Z",
+    "status": "merged",
+    "repo": "infotact/data-core",
+    "summary": "Replaces AWS RDS read pipeline with Cloud SQL + PgBouncer and streams telemetry events into BigQuery.",
+    "related_technologies": ["PostgreSQL", "PgBouncer", "Cloud SQL", "BigQuery"]
+  },
+  {
+    "id": "PR-141",
+    "title": "cutover: decommission legacy AWS EKS nodegroups post GCP migration",
+    "author": "Rohan Mehta",
+    "timestamp": "2023-06-23T08:45:00Z",
+    "status": "merged",
+    "repo": "infotact/platform-infra",
+    "summary": "Scales down remaining AWS EKS worker pools after 48h green Canary verification on GCP GKE.",
+    "related_technologies": ["AWS EKS", "GCP GKE"]
+  },
+  {
+    "id": "PR-189",
+    "title": "feat(auth): stateless JWT verification with Redis revocation store",
+    "author": "Kabir Verma",
+    "timestamp": "2023-10-03T10:25:00Z",
+    "status": "merged",
+    "repo": "infotact/auth-service",
+    "summary": "Implements 15m JWT access tokens and Redis-backed refresh token revocation per security review.",
+    "related_technologies": ["JWT", "Redis"]
+  }
+]

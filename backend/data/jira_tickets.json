@@ -1,0 +1,52 @@
+[
+  {
+    "id": "JIRA-401",
+    "title": "Evaluate AWS vs GCP cloud spend and egress bottleneck",
+    "assignee": "Rohan Mehta",
+    "reporter": "Vikram Nair",
+    "timestamp": "2023-02-15T09:00:00Z",
+    "status": "Done",
+    "priority": "High",
+    "summary": "Investigate 42% Q1 cross-AZ egress cost surge on AWS EKS and model GKE Autopilot + BigQuery savings."
+  },
+  {
+    "id": "JIRA-412",
+    "title": "SOC2 KMS and IAM parity gap analysis on GCP",
+    "assignee": "Neha Kulkarni",
+    "reporter": "Vikram Nair",
+    "timestamp": "2023-03-01T11:00:00Z",
+    "status": "Done",
+    "priority": "Critical",
+    "summary": "Block production GCP switch until Cloud KMS key rotation and audit logs match AWS IAM compliance controls."
+  },
+  {
+    "id": "JIRA-430",
+    "title": "PostgreSQL connection pool exhaustion mitigation",
+    "assignee": "Ananya Rao",
+    "reporter": "Rohan Mehta",
+    "timestamp": "2023-04-20T10:30:00Z",
+    "status": "Done",
+    "priority": "Critical",
+    "summary": "Deploy PgBouncer pooling and benchmark Cloud SQL replicas to eliminate ingestion timeouts."
+  },
+  {
+    "id": "JIRA-455",
+    "title": "Execute AWS EKS to GCP GKE production cutover",
+    "assignee": "Rohan Mehta",
+    "reporter": "Vikram Nair",
+    "timestamp": "2023-06-20T07:00:00Z",
+    "status": "Done",
+    "priority": "Critical",
+    "summary": "Zero-downtime DNS weighted cutover to GCP GKE after Neha Kulkarni approved KMS parity."
+  },
+  {
+    "id": "JIRA-510",
+    "title": "Decouple Auth v2 with short-lived JWT + Redis blacklist",
+    "assignee": "Kabir Verma",
+    "reporter": "Neha Kulkarni",
+    "timestamp": "2023-09-18T14:20:00Z",
+    "status": "Done",
+    "priority": "High",
+    "summary": "Replace session DB lookup bottleneck with Redis-backed revocable JWT tokens."
+  }
+]

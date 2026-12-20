@@ -1,0 +1,74 @@
+[
+  {
+    "id": "SLACK-2023-001",
+    "channel": "#cloud-architecture",
+    "author": "Rohan Mehta",
+    "role": "Staff Infrastructure Engineer",
+    "timestamp": "2023-02-14T10:15:00Z",
+    "text": "Our AWS EKS cross-AZ data transfer costs spiked 42% last quarter. I recommend evaluating GCP GKE Autopilot for multi-region workloads.",
+    "thread_id": "THR-AWS-GCP-01"
+  },
+  {
+    "id": "SLACK-2023-002",
+    "channel": "#cloud-architecture",
+    "author": "Neha Kulkarni",
+    "role": "Principal Security Engineer",
+    "timestamp": "2023-02-16T14:40:00Z",
+    "text": "Hold on on GCP migration: re-implementing our IAM policies and KMS audit trails will delay SOC2 Type II renewal by 6 weeks.",
+    "thread_id": "THR-AWS-GCP-01"
+  },
+  {
+    "id": "SLACK-2023-003",
+    "channel": "#cloud-architecture",
+    "author": "Vikram Nair",
+    "role": "VP of Engineering",
+    "timestamp": "2023-03-08T09:30:00Z",
+    "text": "GCP offered $180k migration credits plus managed BigQuery analytics for our telemetry pipeline. If we solve KMS parity, let us pilot GKE in staging.",
+    "thread_id": "THR-AWS-GCP-02"
+  },
+  {
+    "id": "SLACK-2023-004",
+    "channel": "#platform-incidents",
+    "author": "Ananya Rao",
+    "role": "Database Reliability Lead",
+    "timestamp": "2023-04-19T17:05:00Z",
+    "text": "Postgres primary hit connection exhaustion during peak ingestion. PgBouncer pooling plus Cloud SQL read replicas on GCP benchmarked 31% lower p99 latency.",
+    "thread_id": "THR-DB-01"
+  },
+  {
+    "id": "SLACK-2023-005",
+    "channel": "#cloud-architecture",
+    "author": "Neha Kulkarni",
+    "role": "Principal Security Engineer",
+    "timestamp": "2023-05-11T11:20:00Z",
+    "text": "Verified Cloud KMS + Workload Identity Federation passes SOC2 controls. Signing off on the GCP production cutover with rollback runbooks ready.",
+    "thread_id": "THR-AWS-GCP-03"
+  },
+  {
+    "id": "SLACK-2023-006",
+    "channel": "#cloud-architecture",
+    "author": "Rohan Mehta",
+    "role": "Staff Infrastructure Engineer",
+    "timestamp": "2023-06-22T18:50:00Z",
+    "text": "Production workloads successfully migrated from AWS EKS to GCP GKE with zero customer downtime. Monthly infra burn dropped by 29%.",
+    "thread_id": "THR-AWS-GCP-04"
+  },
+  {
+    "id": "SLACK-2023-007",
+    "channel": "#backend-core",
+    "author": "Kabir Verma",
+    "role": "Senior Backend Engineer",
+    "timestamp": "2023-09-12T13:10:00Z",
+    "text": "Our legacy monolith auth middleware is blocking microservice scaling. Proposing stateless JWT rotation backed by Redis.",
+    "thread_id": "THR-AUTH-01"
+  },
+  {
+    "id": "SLACK-2023-008",
+    "channel": "#backend-core",
+    "author": "Neha Kulkarni",
+    "role": "Principal Security Engineer",
+    "timestamp": "2023-09-14T16:00:00Z",
+    "text": "Stateless JWTs are fine only if refresh tokens stay revocable in Redis with 15-minute access TTL and strict audience claims.",
+    "thread_id": "THR-AUTH-01"
+  }
+]
