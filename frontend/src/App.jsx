@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import SubgraphCanvas from './components/SubgraphCanvas.jsx';
 
 const API_BASE = import.meta.env.VITE_CHRONOGRAPH_API || 'http://127.0.0.1:8000';
 
@@ -11,7 +12,9 @@ const SAMPLE_QUESTIONS = [
 
 export default function App() {
   const [health, setHealth] = useState(null);
-  const [triples, setTriples] = useState([]);
+  const [graphData, setGraphData] = useState({ nodes: [], edges: [], timeline_buckets: [], cypher: '' });
+  const [selectedMonth, setSelectedMonth] = useState('ALL');
+  const [selectedCitation, setSelectedCitation] = useState(null);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([
     {
@@ -22,26 +25,44 @@ export default function App() {
   ]);
   const [isLoading, setIsLoading] = useState(false);
 
+  async function fetchGraphWindow(monthFilter = 'ALL', query = '') {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (monthFilter !== 'ALL') {
+      params.set('from', `${monthFilter}-01`);
+      params.set('to', `${monthFilter}-31`);
+    }
+    const res = await fetch(`${API_BASE}/api/graph?${params.toString()}`);
+    if (res.ok) {
+      setGraphData(await res.json());
+    }
+  }
+
   useEffect(() => {
-    async function loadGraphStats() {
+    async function loadInitialState() {
       try {
-        const [healthRes, triplesRes] = await Promise.all([
+        const [healthRes] = await Promise.all([
           fetch(`${API_BASE}/api/health`),
-          fetch(`${API_BASE}/api/triples`),
+          fetchGraphWindow('ALL'),
         ]);
         if (healthRes.ok) {
           setHealth(await healthRes.json());
-        }
-        if (triplesRes.ok) {
-          const data = await triplesRes.json();
-          setTriples(data.triples || []);
         }
       } catch {
         setHealth({ status: 'offline' });
       }
     }
-    loadGraphStats();
+    loadInitialState();
   }, []);
+
+  async function handleMonthSelect(month) {
+    setSelectedMonth(month);
+    try {
+      await fetchGraphWindow(month);
+    } catch {
+      // ignore transient network errors
+    }
+  }
 
   async function handleAsk(customQuery) {
     const prompt = (customQuery ?? question).trim();
@@ -52,10 +73,16 @@ export default function App() {
     setIsLoading(true);
 
     try {
+      const payload = { question: prompt };
+      if (selectedMonth !== 'ALL') {
+        payload.start_date = `${selectedMonth}-01`;
+        payload.end_date = `${selectedMonth}-31`;
+      }
+
       const res = await fetch(`${API_BASE}/api/ask`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: prompt }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       setMessages((prev) => [
@@ -67,6 +94,18 @@ export default function App() {
           cypher: data.cypher_preview || '',
         },
       ]);
+
+      if (data.subgraph) {
+        setGraphData((prev) => ({
+          ...prev,
+          nodes: data.subgraph.nodes || prev.nodes,
+          edges: data.subgraph.edges || prev.edges,
+          cypher: data.cypher_preview || prev.cypher,
+        }));
+      }
+      if (data.citations && data.citations.length > 0) {
+        setSelectedCitation(data.citations[0]);
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -84,7 +123,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <header className="border-b border-slate-800 bg-slate-900/70 backdrop-blur px-6 py-4">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
               <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-xs font-bold">
@@ -95,7 +134,7 @@ export default function App() {
               </h1>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Week 1 Ingestion &amp; Extraction Explorer • Slack + GitHub PRs + Jira
+              Week 1–2 Temporal Graph Store, Neo4j Cypher Engine &amp; Subgraph Timeline • Slack + GitHub PRs + Jira
             </p>
           </div>
 
@@ -108,16 +147,16 @@ export default function App() {
               }`}
             >
               {health?.status === 'healthy'
-                ? `API Live • ${health.records} sources / ${health.triples} triples`
+                ? `Graph Live • ${health.nodes || 0} nodes / ${health.triples} edges`
                 : 'Backend Offline'}
             </span>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Forensics Chat Panel */}
-        <section className="lg:col-span-7 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+        <section className="lg:col-span-6 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap gap-2">
             {SAMPLE_QUESTIONS.map((item) => (
               <button
@@ -131,7 +170,7 @@ export default function App() {
             ))}
           </div>
 
-          <div className="flex-1 p-4 space-y-4 overflow-y-auto max-h-[520px]">
+          <div className="flex-1 p-4 space-y-4 overflow-y-auto max-h-[480px]">
             {messages.map((msg, idx) => (
               <div
                 key={idx}
@@ -145,19 +184,20 @@ export default function App() {
                 {msg.citations && msg.citations.length > 0 && (
                   <div className="mt-3 pt-2 border-t border-slate-800 flex flex-wrap gap-1.5">
                     {msg.citations.map((cit) => (
-                      <span
+                      <button
                         key={cit.source_id}
-                        title={cit.content}
-                        className="px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[11px] font-mono text-indigo-300"
+                        type="button"
+                        onClick={() => setSelectedCitation(cit)}
+                        className="px-2 py-0.5 rounded bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-500/30 text-[11px] font-mono text-indigo-300 transition"
                       >
                         {cit.source_id} ({cit.timestamp.slice(0, 10)})
-                      </span>
+                      </button>
                     ))}
                   </div>
                 )}
               </div>
             ))}
-            {isLoading && <p className="text-xs text-cyan-300">Querying temporal graph...</p>}
+            {isLoading && <p className="text-xs text-cyan-300">Traversing temporal knowledge graph...</p>}
           </div>
 
           <form
@@ -184,32 +224,61 @@ export default function App() {
           </form>
         </section>
 
-        {/* Temporal Triples Stream */}
-        <aside className="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 flex flex-col">
-          <h2 className="text-sm font-bold text-slate-200 mb-1">
-            Extracted Temporal Triples ({triples.length})
-          </h2>
-          <p className="text-xs text-slate-400 mb-3">
-            Chronologically sorted (Entity)-[RELATION &#123;timestamp&#125;]-&gt;(Entity) stream
-          </p>
-          <div className="space-y-2 overflow-y-auto max-h-[540px] pr-1">
-            {triples.slice(0, 25).map((t, i) => (
-              <div
-                key={`${t.source_id}-${i}`}
-                className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs space-y-1"
+        {/* Interactive Subgraph & Timeline Panel */}
+        <aside className="lg:col-span-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 flex flex-col space-y-4">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h2 className="text-sm font-bold text-slate-200">
+                Subgraph &amp; Chronological Timeline ({graphData.nodes?.length || 0} nodes, {graphData.edges?.length || 0} edges)
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              <button
+                type="button"
+                onClick={() => handleMonthSelect('ALL')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border transition ${
+                  selectedMonth === 'ALL'
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
               >
-                <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                  <span>{t.timestamp.slice(0, 10)}</span>
-                  <span className="text-cyan-400">{t.source_id}</span>
-                </div>
-                <div className="font-medium text-slate-200">
-                  <span className="text-emerald-300">{t.source}</span>{' '}
-                  <span className="text-amber-300 font-mono text-[11px]">-[{t.relation}]-&gt;</span>{' '}
-                  <span className="text-indigo-300">{t.target}</span>
-                </div>
-              </div>
-            ))}
+                All 2023
+              </button>
+              {(graphData.timeline_buckets || []).map((bucket) => (
+                <button
+                  key={bucket.month}
+                  type="button"
+                  onClick={() => handleMonthSelect(bucket.month)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border transition ${
+                    selectedMonth === bucket.month
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {bucket.month} ({bucket.edge_count})
+                </button>
+              ))}
+            </div>
+
+            <SubgraphCanvas
+              nodes={graphData.nodes}
+              edges={graphData.edges}
+              cypher={graphData.cypher}
+            />
           </div>
+
+          {selectedCitation && (
+            <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-xs space-y-1">
+              <div className="flex items-center justify-between font-mono text-[11px] text-indigo-300">
+                <span>Cited Evidence: {selectedCitation.source_id}</span>
+                <span>{selectedCitation.timestamp.slice(0, 10)}</span>
+              </div>
+              <p className="text-slate-200 font-medium">
+                {selectedCitation.author} ({selectedCitation.source_kind}) — {selectedCitation.location}
+              </p>
+              <p className="text-slate-300 leading-relaxed">&ldquo;{selectedCitation.content}&rdquo;</p>
+            </div>
+          )}
         </aside>
       </main>
     </div>

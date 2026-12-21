@@ -1,82 +1,82 @@
 """
 ChronoGraph Backend Server (Zero-dependency Python stdlib HTTP server)
-Exposes ingestion sources, temporal knowledge graph triples, and forensics Q&A.
+Exposes ingestion sources, TemporalGraphStore Cypher subgraphs, and forensics Q&A.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from backend.graph.temporal_store import TemporalGraphStore  # noqa: E402
 from dags.chronograph_ingestion_dag import run_ingestion_pipeline  # noqa: E402
 
 
-def answer_forensics_question(question: str, pipeline_data: dict) -> dict:
-    """Retrieves matching temporal triples chronologically and synthesizes a cited summary."""
-    query_terms = [
-        t for t in re.findall(r"[a-z0-9]+", question.lower())
-        if len(t) > 2 and t not in {"the", "and", "why", "did", "what", "were", "how", "when", "with", "from"}
-    ]
-    triples = pipeline_data["triples"]
+def build_runtime_state() -> tuple[dict, TemporalGraphStore]:
+    pipeline_data = run_ingestion_pipeline()
+    store = TemporalGraphStore()
+    store.ingest_triples(pipeline_data["triples"])
+    return pipeline_data, store
+
+
+def answer_forensics_question(
+    question: str,
+    pipeline_data: dict,
+    graph_store: TemporalGraphStore | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    """Retrieves matching temporal subgraph chronologically and synthesizes a cited summary."""
+    if graph_store is None:
+        graph_store = TemporalGraphStore()
+        graph_store.ingest_triples(pipeline_data["triples"])
+
+    subgraph = graph_store.query_subgraph(
+        question=question,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    selected = subgraph["edges"]
     records_by_id = {r["id"]: r for r in pipeline_data["records"]}
-
-    matched_triples = []
-    for triple in triples:
-        haystack = (
-            f"{triple['source']} {triple['relation']} {triple['target']} "
-            f"{triple['quote']} {triple['timestamp']}"
-        ).lower()
-        score = sum(1 for term in query_terms if term in haystack)
-        if score > 0:
-            matched_triples.append((score, triple))
-
-    if not matched_triples:
-        selected = triples[:8]
-    else:
-        # Sort by chronological order after keeping relevant matches
-        relevant = [item[1] for item in matched_triples]
-        relevant.sort(key=lambda t: (t["timestamp"], t["source_id"]))
-        selected = relevant
 
     seen_sources: list[str] = []
     citations: list[dict] = []
     timeline_lines: list[str] = []
 
-    for triple in selected:
-        src_id = triple["source_id"]
+    for edge in selected:
+        src_id = edge["source_id"]
         if src_id not in seen_sources:
             seen_sources.append(src_id)
             rec = records_by_id.get(src_id, {})
             citations.append(
                 {
                     "source_id": src_id,
-                    "source_kind": triple["source_kind"],
-                    "author": rec.get("author", triple["source"]),
-                    "timestamp": triple["timestamp"],
+                    "source_kind": edge["source_kind"],
+                    "author": rec.get("author", edge["source"]),
+                    "timestamp": edge["timestamp"],
                     "location": rec.get("location", ""),
-                    "content": rec.get("content", triple["quote"]),
+                    "content": rec.get("content", edge["quote"]),
                 }
             )
-            date_label = triple["timestamp"][:10]
+            date_label = edge["timestamp"][:10]
             timeline_lines.append(
-                f"• [{date_label}] {triple['source']} ({triple['relation'].replace('_', ' ').lower()}) "
-                f"{triple['target']} — \"{triple['quote']}\" [{src_id}]"
+                f"• [{date_label}] {edge['source']} ({edge['relation'].replace('_', ' ').lower()}) "
+                f"{edge['target']} — \"{edge['quote']}\" [{src_id}]"
             )
 
     narrative = (
         f"Chronological Forensic Report for: \"{question}\"\n\n"
         + "\n".join(timeline_lines)
         if timeline_lines
-        else "No matching historical events were found in the ingested graph."
+        else "No matching historical events were found in the selected time window."
     )
 
     return {
@@ -84,14 +84,16 @@ def answer_forensics_question(question: str, pipeline_data: dict) -> dict:
         "answer": narrative,
         "matched_triples": selected,
         "citations": citations,
-        "cypher_preview": (
-            "MATCH (e:Engineer)-[r {timestamp >= '2023-01-01'}]->(t:Technology) "
-            "RETURN e.name, type(r), t.name, r.source_id ORDER BY r.timestamp ASC"
-        ),
+        "subgraph": {
+            "nodes": subgraph["nodes"],
+            "edges": subgraph["edges"],
+        },
+        "timeline_buckets": subgraph["timeline_buckets"],
+        "cypher_preview": subgraph["cypher"],
     }
 
 
-PIPELINE_CACHE = run_ingestion_pipeline()
+PIPELINE_CACHE, GRAPH_STORE = build_runtime_state()
 
 
 class ChronoGraphHandler(BaseHTTPRequestHandler):
@@ -112,7 +114,9 @@ class ChronoGraphHandler(BaseHTTPRequestHandler):
         self._send_json(204, {})
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        params = parse_qs(parsed.query)
 
         if path == "/api/health":
             self._send_json(
@@ -122,6 +126,7 @@ class ChronoGraphHandler(BaseHTTPRequestHandler):
                     "service": "ChronoGraph Temporal GraphRAG API",
                     "records": PIPELINE_CACHE["records_ingested"],
                     "triples": PIPELINE_CACHE["triples_extracted"],
+                    "nodes": len(GRAPH_STORE.nodes),
                 },
             )
             return
@@ -137,17 +142,32 @@ class ChronoGraphHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/triples":
-            nodes = sorted(
-                {t["source"] for t in PIPELINE_CACHE["triples"]}
-                | {t["target"] for t in PIPELINE_CACHE["triples"]}
+            self._send_json(
+                200,
+                {
+                    "node_count": len(GRAPH_STORE.nodes),
+                    "edge_count": len(GRAPH_STORE.edges),
+                    "nodes": sorted(GRAPH_STORE.nodes.keys()),
+                    "triples": GRAPH_STORE.edges,
+                },
+            )
+            return
+
+        if path == "/api/graph":
+            q = (params.get("q") or [""])[0]
+            start_date = (params.get("from") or [None])[0]
+            end_date = (params.get("to") or [None])[0]
+            subgraph = GRAPH_STORE.query_subgraph(
+                question=q,
+                start_date=start_date,
+                end_date=end_date,
             )
             self._send_json(
                 200,
                 {
-                    "node_count": len(nodes),
-                    "edge_count": len(PIPELINE_CACHE["triples"]),
-                    "nodes": nodes,
-                    "triples": PIPELINE_CACHE["triples"],
+                    "node_count": len(subgraph["nodes"]),
+                    "edge_count": len(subgraph["edges"]),
+                    **subgraph,
                 },
             )
             return
@@ -155,7 +175,7 @@ class ChronoGraphHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": f"Route not found: {path}"})
 
     def do_POST(self) -> None:  # noqa: N802
-        global PIPELINE_CACHE
+        global PIPELINE_CACHE, GRAPH_STORE
         path = urlparse(self.path).path
         content_len = int(self.headers.get("Content-Length", "0"))
         raw_body = self.rfile.read(content_len).decode("utf-8") if content_len > 0 else "{}"
@@ -167,13 +187,15 @@ class ChronoGraphHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/ingest":
-            PIPELINE_CACHE = run_ingestion_pipeline()
+            PIPELINE_CACHE, GRAPH_STORE = build_runtime_state()
             self._send_json(
                 200,
                 {
                     "status": PIPELINE_CACHE["status"],
                     "records_ingested": PIPELINE_CACHE["records_ingested"],
                     "triples_extracted": PIPELINE_CACHE["triples_extracted"],
+                    "nodes_indexed": len(GRAPH_STORE.nodes),
+                    "cypher_sample": GRAPH_STORE.generate_cypher_ingest()[:3],
                 },
             )
             return
@@ -183,7 +205,15 @@ class ChronoGraphHandler(BaseHTTPRequestHandler):
             if not question:
                 self._send_json(400, {"error": "Field 'question' is required"})
                 return
-            result = answer_forensics_question(question, PIPELINE_CACHE)
+            start_date = body.get("start_date")
+            end_date = body.get("end_date")
+            result = answer_forensics_question(
+                question=question,
+                pipeline_data=PIPELINE_CACHE,
+                graph_store=GRAPH_STORE,
+                start_date=start_date,
+                end_date=end_date,
+            )
             self._send_json(200, result)
             return
 
