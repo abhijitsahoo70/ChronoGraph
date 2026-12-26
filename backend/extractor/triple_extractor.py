@@ -41,6 +41,7 @@ class TemporalTriple:
     source_id: str
     source_kind: str
     quote: str
+    data_origin: str = "demo"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -99,6 +100,7 @@ class TemporalTripleExtractor:
         timestamp = str(record.get("timestamp", ""))
         source_id = str(record.get("id", ""))
         source_kind = str(record.get("source_kind", "unknown"))
+        data_origin = str(record.get("data_origin", "demo"))
         techs = detect_technologies(content)
         explicit_techs = record.get("related_technologies") or []
         for tech in explicit_techs:
@@ -108,7 +110,7 @@ class TemporalTripleExtractor:
         triples: list[TemporalTriple] = []
         quote = content.strip()[:220]
 
-        if source_kind == "slack":
+        if source_kind in ("slack", "custom"):
             stance = classify_stance(content)
             for tech in techs:
                 triples.append(
@@ -122,6 +124,7 @@ class TemporalTripleExtractor:
                         source_id=source_id,
                         source_kind=source_kind,
                         quote=quote,
+                        data_origin=data_origin,
                     )
                 )
             if "migrated from aws" in content.lower() or "switched" in content.lower():
@@ -137,6 +140,7 @@ class TemporalTripleExtractor:
                             source_id=source_id,
                             source_kind=source_kind,
                             quote=quote,
+                            data_origin=data_origin,
                         )
                     )
 
@@ -153,6 +157,7 @@ class TemporalTripleExtractor:
                         source_id=source_id,
                         source_kind=source_kind,
                         quote=quote,
+                        data_origin=data_origin,
                     )
                 )
 
@@ -170,6 +175,7 @@ class TemporalTripleExtractor:
                         source_id=source_id,
                         source_kind=source_kind,
                         quote=quote,
+                        data_origin=data_origin,
                     )
                 )
 

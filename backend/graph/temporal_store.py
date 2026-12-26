@@ -67,6 +67,7 @@ class TemporalGraphStore:
                     "source_id": src_id,
                     "source_kind": str(triple.get("source_kind", "unknown")),
                     "quote": str(triple.get("quote", "")),
+                    "data_origin": str(triple.get("data_origin", "demo")),
                 }
             )
 
@@ -74,6 +75,15 @@ class TemporalGraphStore:
         return {
             "node_count": len(self.nodes),
             "edge_count": len(self.edges),
+        }
+
+    def get_origin_summary(self) -> dict:
+        """Counts indexed edges by data_origin so Demo vs Live records are explicitly visible."""
+        demo_edges = sum(1 for e in self.edges if e.get("data_origin", "demo") == "demo")
+        live_edges = sum(1 for e in self.edges if e.get("data_origin") == "live_ingested")
+        return {
+            "demo_edges": demo_edges,
+            "live_edges": live_edges,
         }
 
     def _upsert_node(self, name: str, node_type: str, timestamp: str) -> None:
@@ -208,6 +218,24 @@ class TemporalGraphStore:
             )
             statements.append(stmt)
         return statements
+
+    def verify_neo4j_connectivity(self) -> dict:
+        """Checks Neo4j connectivity cleanly without claiming live connection when offline."""
+        uri = os.getenv("NEO4J_URI")
+        user = os.getenv("NEO4J_USER")
+        password = os.getenv("NEO4J_PASSWORD")
+        if not (uri and user and password):
+            return {"connected": False, "mode": "embedded"}
+
+        try:
+            from neo4j import GraphDatabase  # type: ignore
+
+            driver = GraphDatabase.driver(uri, auth=(user, password))
+            driver.verify_connectivity()
+            driver.close()
+            return {"connected": True, "mode": "neo4j"}
+        except Exception as exc:
+            return {"connected": False, "mode": "embedded_fallback", "error": str(exc)}
 
     def sync_to_neo4j_if_configured(self) -> dict:
         """Optionally pushes temporal triples to a live Neo4j Aura/Desktop instance if env vars exist."""

@@ -38,6 +38,7 @@ def load_normalized_sources(data_dir: Path = DATA_DIR) -> list[dict]:
                     "timestamp": msg["timestamp"],
                     "location": msg.get("channel", "#general"),
                     "content": msg.get("text", ""),
+                    "data_origin": "demo",
                     "raw": msg,
                 }
             )
@@ -54,6 +55,7 @@ def load_normalized_sources(data_dir: Path = DATA_DIR) -> list[dict]:
                     "location": pr.get("repo", ""),
                     "content": f"{pr.get('title', '')}. {pr.get('summary', '')}".strip(),
                     "related_technologies": pr.get("related_technologies", []),
+                    "data_origin": "demo",
                     "raw": pr,
                 }
             )
@@ -70,6 +72,7 @@ def load_normalized_sources(data_dir: Path = DATA_DIR) -> list[dict]:
                     "location": f"Priority: {ticket.get('priority', 'Medium')}",
                     "status": ticket.get("status", "Open"),
                     "content": f"{ticket.get('title', '')}. {ticket.get('summary', '')}".strip(),
+                    "data_origin": "demo",
                     "raw": ticket,
                 }
             )
@@ -85,9 +88,32 @@ def run_ingestion_pipeline(data_dir: Path = DATA_DIR) -> dict:
     return {
         "status": "completed",
         "executed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "data_origin": "demo",
         "records_ingested": len(records),
         "triples_extracted": len(triples),
         "records": records,
+        "triples": triples,
+    }
+
+
+def ingest_custom_records(custom_records: list[dict], existing_records: list[dict] | None = None) -> dict:
+    """Ingests user-supplied real records alongside optional existing records without masking origin."""
+    normalized_live: list[dict] = []
+    for item in custom_records:
+        rec = dict(item)
+        rec["data_origin"] = "live_ingested"
+        normalized_live.append(rec)
+
+    combined = list(existing_records or []) + normalized_live
+    combined.sort(key=lambda item: (item["timestamp"], item["id"]))
+    triples = extract_triples_from_records(combined)
+    return {
+        "status": "completed",
+        "executed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "records_ingested": len(combined),
+        "live_records_added": len(normalized_live),
+        "triples_extracted": len(triples),
+        "records": combined,
         "triples": triples,
     }
 
