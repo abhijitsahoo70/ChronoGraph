@@ -1,3 +1,45 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #060b19;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(34, 211, 238, 0.12), transparent 65%),
+      radial-gradient(circle at 90% 20%, rgba(99, 102, 241, 0.1), transparent 45%);
+    background-attachment: fixed;
+  }
+}
+
+.enterprise-panel {
+  @apply rounded-2xl border border-slate-800/80 bg-[#0b1224]/90 backdrop-blur-xl shadow-[0_12px_40px_-12px_rgba(2,6,23,0.8)];
+}
+
+.react-flow__controls button {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+.react-flow__controls button:hover {
+  background-color: #1e293b !important;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #060b19;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
