@@ -14,7 +14,22 @@ from collections import defaultdict
 from backend.graph.temporal_store import TemporalGraphStore
 
 
-def detect_contradictions(graph_store: TemporalGraphStore) -> dict:
+def _format_statement(edge: dict) -> dict:
+    """Format a temporal graph edge into a contradiction evidence statement."""
+    return {
+        "author": edge["source"],
+        "relation": edge["relation"],
+        "timestamp": edge["timestamp"],
+        "source_id": edge["source_id"],
+        "quote": edge["quote"],
+    }
+
+
+def detect_contradictions(
+    graph_store: TemporalGraphStore,
+    technology: str | None = None,
+    status: str | None = None,
+) -> dict:
     """Scans temporal edges to uncover conflicting historical statements and stance reversals."""
     edges_by_tech: dict[str, list[dict]] = defaultdict(list)
     for edge in graph_store.edges:
@@ -61,29 +76,10 @@ def detect_contradictions(graph_store: TemporalGraphStore) -> dict:
                             f"{adv['source']} advocated for {tech} ({adv['timestamp'][:10]}), "
                             f"while {con['source']} raised concerns ({con['timestamp'][:10]})."
                         ),
-                        "statement_a": {
-                            "author": adv["source"],
-                            "relation": adv["relation"],
-                            "timestamp": adv["timestamp"],
-                            "source_id": adv["source_id"],
-                            "quote": adv["quote"],
-                        },
-                        "statement_b": {
-                            "author": con["source"],
-                            "relation": con["relation"],
-                            "timestamp": con["timestamp"],
-                            "source_id": con["source_id"],
-                            "quote": con["quote"],
-                        },
+                        "statement_a": _format_statement(adv),
+                        "statement_b": _format_statement(con),
                         "resolution_evidence": [
-                            {
-                                "author": fix["source"],
-                                "relation": fix["relation"],
-                                "timestamp": fix["timestamp"],
-                                "source_id": fix["source_id"],
-                                "quote": fix["quote"],
-                            }
-                            for fix in subsequent_fixes[:3]
+                            _format_statement(fix) for fix in subsequent_fixes[:3]
                         ],
                     }
                 )
@@ -113,31 +109,27 @@ def detect_contradictions(graph_store: TemporalGraphStore) -> dict:
                             f"{con['source']} shifted stance on {tech} from {con['relation']} "
                             f"({con['timestamp'][:10]}) to {pos['relation']} ({pos['timestamp'][:10]})."
                         ),
-                        "statement_a": {
-                            "author": con["source"],
-                            "relation": con["relation"],
-                            "timestamp": con["timestamp"],
-                            "source_id": con["source_id"],
-                            "quote": con["quote"],
-                        },
-                        "statement_b": {
-                            "author": pos["source"],
-                            "relation": pos["relation"],
-                            "timestamp": pos["timestamp"],
-                            "source_id": pos["source_id"],
-                            "quote": pos["quote"],
-                        },
-                        "resolution_evidence": [
-                            {
-                                "author": pos["source"],
-                                "relation": pos["relation"],
-                                "timestamp": pos["timestamp"],
-                                "source_id": pos["source_id"],
-                                "quote": pos["quote"],
-                            }
-                        ],
+                        "statement_a": _format_statement(con),
+                        "statement_b": _format_statement(pos),
+                        "resolution_evidence": [_format_statement(pos)],
                     }
                 )
+
+    if technology:
+        tech_lower = technology.strip().lower()
+        contradictions = [c for c in contradictions if c["technology"].lower() == tech_lower]
+    if status:
+        status_lower = status.strip().lower()
+        contradictions = [c for c in contradictions if c["status"].lower() == status_lower]
+
+    by_technology: dict[str, dict[str, int]] = {}
+    for c in contradictions:
+        bucket = by_technology.setdefault(c["technology"], {"open": 0, "resolved": 0, "total": 0})
+        bucket["total"] += 1
+        if c["status"] == "open_conflict":
+            bucket["open"] += 1
+        else:
+            bucket["resolved"] += 1
 
     open_count = sum(1 for c in contradictions if c["status"] == "open_conflict")
     resolved_count = sum(1 for c in contradictions if c["status"] == "resolved")
@@ -145,5 +137,6 @@ def detect_contradictions(graph_store: TemporalGraphStore) -> dict:
         "total_contradictions": len(contradictions),
         "open_conflicts": open_count,
         "resolved_conflicts": resolved_count,
+        "by_technology": by_technology,
         "contradictions": contradictions,
     }

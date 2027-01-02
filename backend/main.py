@@ -273,8 +273,11 @@ def get_decision_evolutions() -> dict:
 
 
 @app.get("/api/contradictions")
-def get_contradictions() -> dict:
-    return detect_contradictions(GRAPH_STORE)
+def get_contradictions(
+    technology: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+) -> dict:
+    return detect_contradictions(GRAPH_STORE, technology=technology, status=status)
 
 
 @app.get("/api/analytics")

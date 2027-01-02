@@ -45,6 +45,25 @@ class TestStage2IntelligenceEngines(unittest.TestCase):
         kinds = {c["kind"] for c in data["contradictions"]}
         self.assertIn("cross_engineer_conflict", kinds)
         self.assertIn("temporal_stance_reversal", kinds)
+        self.assertIn("by_technology", data)
+        total_from_buckets = sum(b["total"] for b in data["by_technology"].values())
+        self.assertEqual(total_from_buckets, data["total_contradictions"])
+
+    def test_contradiction_detector_filters_by_technology_and_status(self):
+        all_data = self.client.get("/api/contradictions").json()
+        first_tech = all_data["contradictions"][0]["technology"]
+
+        tech_res = self.client.get(f"/api/contradictions?technology={first_tech}")
+        self.assertEqual(tech_res.status_code, 200)
+        tech_data = tech_res.json()
+        self.assertGreater(tech_data["total_contradictions"], 0)
+        self.assertTrue(all(c["technology"] == first_tech for c in tech_data["contradictions"]))
+
+        resolved_res = self.client.get("/api/contradictions?status=resolved")
+        self.assertEqual(resolved_res.status_code, 200)
+        resolved_data = resolved_res.json()
+        self.assertEqual(resolved_data["open_conflicts"], 0)
+        self.assertTrue(all(c["status"] == "resolved" for c in resolved_data["contradictions"]))
 
     def test_historical_analytics_returns_velocity_and_contention(self):
         res = self.client.get("/api/analytics")
